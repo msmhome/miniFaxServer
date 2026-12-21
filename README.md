@@ -10,7 +10,7 @@ This is built around my use case and homelab but is versatile to be deployed as-
 ### Features
 *   **Fax Inbound and Outbound w/ Confirmations**
 *   **IP Whitelist with Telnyx IP Ranges by Default**
-*   [**Docker Image**](https://github.com/msmhome/miniFaxServer/pkgs/container/minifaxserver) **with Cloudflare Tunnels Built In**
+*   [**Docker Image**](https://github.com/msmhome/miniFaxServer/pkgs/container/minifaxserver) **with optional Built-in Cloudflare Tunnel**
 *   **Relies on Filesystem, Simple, No Web UI**
 *   **HTTPS Support**
 *   **PDF Faxes in/out, Inbound SMS TXT Files**
@@ -68,6 +68,8 @@ docker run -d \
   ghcr.io/msmhome/minifaxserver:latest
 ```
 
+To use the built-in Cloudflare Tunnel, set `CLOUDFLARED_ENABLED=true` and `TUNNEL_TOKEN` in your `.env` (or pass them with `-e`). See [Cloudflare Tunnel](#cloudflare-tunnel-cloudflared) below.
+
 ### TrueNAS / Unraid / Rancher / Portainer
 Specify `ghcr.io/msmhome/minifaxserver:latest` as the image url if using a managed GUI like TrueNAS SCALE or Unraid. Fill in environment variables through gui; but if you decide to mount the .env instead, set it to read-only.
 
@@ -123,7 +125,8 @@ Copy `.env.example` to `.env` or load these environment values another way, then
 | PORT                     | Yes          | Port to bind the server to                                           |
 | MESSAGE_PROFILE_ID       | if using SMS | Telnyx Messaging Profile ID for inbound SMS                          |
 | WHITELISTED_IP_RANGES    | No           | JSON array of allowed CIDR ranges; defaulted to [Telnyx's IP ranges](https://support.telnyx.com/en/articles/1130687-whitelisting-telnyx-ip-addresses)|
-| TUNNEL_TOKEN             | Yes          | Cloudflared Tunnel Token                                             |
+| CLOUDFLARED_ENABLED      | No           | Docker only. `true` starts the built-in cloudflared. Default `false`  |
+| TUNNEL_TOKEN             | If CLOUDFLARED_ENABLED=true | Cloudflare Tunnel token (see below)                   |
 | LOG_LEVEL                | No           | `INFO` set by default, `ERROR` & `DEBUG` available                   |
 
 ***
@@ -177,14 +180,32 @@ This is the Profile ID for your Telnyx Programmable Messaging profile.
 5. Save the profile, then copy the **Profile ID** and set it as `MESSAGE_PROFILE_ID` in your `.env` file.
 ***
 
-### Cloudflare Tunnels (cloudflared)
+### Cloudflare Tunnel (cloudflared)
 
-Set the `TUNNEL_TOKEN` environment variable for the container with your Cloudflare Tunnel token.  
+A Cloudflare Tunnel is the recommended way to expose miniFaxServer instead of opening a port. You can use the copy of cloudflared built into the Docker image, or point a cloudflared you already run at miniFaxServer. Pick one: **don't do both with the same tunnel.**
 
-Cloudflared is built in and recommended instead of an open port. Set `Disable Chunked Encoding` to on. 
+#### Option A: Built-in cloudflared
 
-It's also recommended to get an origin server certificate and save the certificate and private key to `certs/certificate.pem` and `certs/key.pem`, respectively. Make sure to set your cloudflare tunnel configuration as HTTPS and set the origin server name.  
+1. In the [Cloudflare dashboard](https://dash.cloudflare.com), go to **Networking → Tunnels** (also under **Zero Trust → Networks → Tunnels**) and click **Create Tunnel**.
+2. Choose **Cloudflared**, give the tunnel a name (e.g. `minifaxserver`) and save it.
+3. On the install step, pick **Docker**. The command shown ends in `--token eyJ...`. Copy just that long token (everything after `--token`). You can copy it again later from the tunnel's **Overview** page under **Tunnel token**.
+4. Add a route (**Routes → Add route → Published application**):
+   - **Hostname**: the public name Telnyx will call, e.g. `fax.example.com`
+   - **Service**: `https://localhost:<PORT>`, using the `PORT` from your `.env`
+   - **Additional settings**: turn on **Disable Chunked Encoding**. If you use a Cloudflare origin certificate (below), set **Origin Server Name** to your hostname; otherwise turn on **No TLS Verify**.
+5. Set `CLOUDFLARED_ENABLED=true` and `TUNNEL_TOKEN=<token>` in your `.env` or container environment, then restart the container. The logs will show `Starting bundled cloudflared`.
 
+Use a tunnel that **only** this container connects to. If the same token is also running in another cloudflared, Cloudflare spreads traffic across both. Requests that land on the other one can't reach `localhost:<PORT>` and fail with intermittent 502 Bad Gateway errors.
+
+> **Upgrading from an older image:** the built-in cloudflared used to start whenever `TUNNEL_TOKEN` was set. It now also needs `CLOUDFLARED_ENABLED=true`. If you set a token without the flag, the container logs a warning and does not start cloudflared.
+
+#### Option B: Your own cloudflared
+
+Leave `CLOUDFLARED_ENABLED` unset. Set `HOST=0.0.0.0`, publish `PORT` from the container, and point your tunnel's route at `https://<docker-host-ip>:<PORT>` with the same additional settings as above. `localhost` won't work here, because it refers to your cloudflared's own container.
+
+#### Origin certificate
+
+It's also recommended to create a [Cloudflare origin server certificate](https://developers.cloudflare.com/ssl/origin-configuration/origin-ca/) and save the certificate and private key as `certs/cert.pem` and `certs/key.pem`, respectively.
 
 # Resources
 

@@ -60,7 +60,7 @@ def now_stamp():
 WHITELISTED_IP_RANGES_STR = os.getenv('WHITELISTED_IP_RANGES')
 if WHITELISTED_IP_RANGES_STR is None:
     logger.error("WHITELISTED_IP_RANGES environment variable is not set, using hardcoded Telnyx defaults")
-    WHITELISTED_IP_RANGES_STR = '["64.16.250.10/32", "192.76.120.10/32", "185.246.41.140/32", "185.246.41.141/32", "192.76.120.128/29", "192.76.120.136/29", "192.76.120.144/29", "192.76.120.160/29", "185.246.41.0/29", "185.246.41.8/29", "185.246.41.16/29", "36.255.198.128/25", "50.114.136.128/25", "50.114.144.0/21", "64.16.226.0/24", "64.16.227.0/24", "64.16.228.0/24", "64.16.229.0/24", "64.16.230.0/24", "64.16.248.0/24", "64.16.249.0/24", "103.115.244.128/25", "185.246.41.128/25"]'
+    WHITELISTED_IP_RANGES_STR = '["192.76.120.128/26", "192.76.120.192/27", "185.246.41.0/26", "103.115.244.0/26", "64.16.239.2/31", "64.16.239.40/31", "64.16.239.49/32", "64.16.239.50/32", "64.16.239.67/32", "64.16.239.72/32", "64.16.239.73/32", "64.16.239.83/32", "64.16.239.84/32", "64.16.239.99/32", "64.16.239.100/32", "64.16.239.114/31"]'
 try:
     # Ensure the string is correctly formatted for JSON
     WHITELISTED_IP_RANGES_STR = WHITELISTED_IP_RANGES_STR.strip().replace("'", '"')
@@ -133,6 +133,7 @@ async def whitelist_middleware(request: Request, call_next):
     else:
         client_ip = direct_ip
     if not is_whitelisted(client_ip):
+        logger.warning(f"Blocked request from non-whitelisted IP {client_ip} to {request.url.path!r}")
         return Response(status_code=403, content="Forbidden")
     return await call_next(request)
 
@@ -162,7 +163,7 @@ def download_file(from_number, url, save_directory='Faxes'):
         # download_file
         file_name = f"Fax_{secure_filename(os.path.basename(urlparse(url).path)[:5])}_from_{secure_filename(from_number)}_at_{now_stamp()}.pdf"
         os.makedirs(save_directory, exist_ok=True)
-        file_path = os.path.join(save_directory, file_name)
+        file_path = safe_path(save_directory, file_name)
         with open(file_path, "wb") as f:
             f.write(content)
         return file_path

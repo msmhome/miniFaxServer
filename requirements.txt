@@ -1,5 +1,5 @@
-fastapi==0.139.0
-python-dotenv==1.2.2
-telnyx==4.167.0
-uvicorn==0.50.0
+fastapi==0.168.4
+python-dotenv==1.2.4
+telnyx==4.195.0
+uvicorn==0.58.0
 pynacl==1.6.2
