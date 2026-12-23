@@ -1,7 +1,7 @@
 # cloudflared pinned to a release; Dependabot opens a PR on new releases
 FROM cloudflare/cloudflared:2026.12.2 AS cloudflared
 
-FROM python:3.13-slim-trixie
+FROM python:3.15-slim-trixie
 
 ENV PYTHONUNBUFFERED=1 \
     PYTHONPATH=/app
